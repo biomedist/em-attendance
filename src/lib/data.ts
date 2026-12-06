@@ -288,6 +288,10 @@ export async function fetchMonthlyStats(): Promise<MonthlyStat[]> {
   }));
 }
 
+export type AttendanceDayRecord = {
+  date: string;
+  status: "present" | "absent" | null; // null = 기록 없음
+};
 
 export type StudentAttendanceStat = {
   studentId: string;
@@ -296,6 +300,7 @@ export type StudentAttendanceStat = {
   presentCount: number;
   totalWeeks: number;
   percentage: number;
+  history: AttendanceDayRecord[];
 };
 
 export type GroupAttendanceStat = {
@@ -303,6 +308,28 @@ export type GroupAttendanceStat = {
   groupName: string;
   students: StudentAttendanceStat[];
 };
+
+async function fetchAllAttendanceRows(startDate: string, endDate: string) {
+  const supabase = getSupabase();
+  const pageSize = 1000;
+  const rows: { student_id: string; week_date: string; status: string }[] = [];
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from("attendance_records")
+      .select("student_id, week_date, status")
+      .gte("week_date", startDate)
+      .lte("week_date", endDate)
+      .order("week_date")
+      .order("student_id")
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+  return rows;
+}
+
 
 export async function fetchYearlyAttendanceStats(
   year: number
@@ -316,49 +343,50 @@ export async function fetchYearlyAttendanceStats(
   const [
     { data: groups, error: groupsError },
     { data: students, error: studentsError },
-    { data: records, error: recordsError },
+    records,
   ] = await Promise.all([
     supabase.from("groups").select("id, name").order("sort_order"),
-    supabase.from("students").select("id, name, group_id").eq("active", true),
-    supabase
-      .from("attendance_records")
-      .select("student_id, week_date, status")
-      .gte("week_date", startDate)
-      .lte("week_date", endDate),
+    supabase.from("students").select("id, name, group_id").eq("active", true).order("sort_order"),
+    fetchAllAttendanceRows(startDate, endDate),
   ]);
 
   if (groupsError) throw groupsError;
   if (studentsError) throw studentsError;
-  if (recordsError) throw recordsError;
 
-  // 전체 주차 수 계산 (해당 연도에 기록된 고유 week_date 개수)
-  const allWeeks = new Set((records ?? []).map((r) => r.week_date));
-  const totalWeeks = allWeeks.size;
+  // 올해 기록이 있는 모든 주 (최근 날짜가 먼저)
+  const allWeeks = Array.from(new Set(records.map((r) => r.week_date))).sort((a, b) =>
+    b.localeCompare(a)
+  );
+  const totalWeeks = allWeeks.length;
 
-  // 학생별 출석 횟수
-  const presentByStudent: Record<string, number> = {};
-  (records ?? []).forEach((r) => {
-    if (r.status === "present") {
-      presentByStudent[r.student_id] = (presentByStudent[r.student_id] ?? 0) + 1;
-    }
+  // 학생별 · 주별 상태
+  const statusMap: Record<string, Record<string, "present" | "absent">> = {};
+  records.forEach((r) => {
+    if (!statusMap[r.student_id]) statusMap[r.student_id] = {};
+    statusMap[r.student_id][r.week_date] = r.status as "present" | "absent";
   });
 
-  // 그룹별로 묶기 (TEACHER 제외)
   return (groups ?? [])
     .filter((g) => g.id !== "TEACHER")
     .map((g) => {
       const groupStudents = (students ?? [])
         .filter((s) => s.group_id === g.id)
         .map((s) => {
-          const presentCount = presentByStudent[s.id] ?? 0;
+          const history: AttendanceDayRecord[] = allWeeks.map((date) => ({
+            date,
+            status: statusMap[s.id]?.[date] ?? null,
+          }));
+          const presentCount = history.filter((h) => h.status === "present").length;
           const percentage =
             totalWeeks > 0 ? Math.round((presentCount / totalWeeks) * 100) : 0;
-          return {studentId: s.id,
+          return {
+            studentId: s.id,
             name: s.name,
             groupId: g.id,
             presentCount,
             totalWeeks,
             percentage,
+            history,
           };
         })
         .sort((a, b) => b.percentage - a.percentage);
