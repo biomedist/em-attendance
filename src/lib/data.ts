@@ -229,25 +229,19 @@ export async function fetchAttendanceSummaryForWeek(weekDate: string): Promise<{
 }
 
 export async function fetchMonthlyStats(): Promise<MonthlyStat[]> {
-
   if (!isSupabaseConfigured()) return [];
   const supabase = getSupabase();
 
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth() - 11, 1);
-  const startStr = start.toISOString().slice(0, 10);
+  const startStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-01`;
+  const endStr = `${today.getFullYear()}-12-31`;
 
-  const [{ data: records, error: recError }, { data: offerings, error: offError }] =
-    await Promise.all([
-      supabase
-        .from("attendance_records")
-        .select("week_date, status")
-        .eq("status", "present")
-        .gte("week_date", startStr),
-      supabase.from("offerings").select("week_date, amount").gte("week_date", startStr),
-    ]);
+  const [records, { data: offerings, error: offError }] = await Promise.all([
+    fetchAllAttendanceRows(startStr, endStr),
+    supabase.from("offerings").select("week_date, amount").gte("week_date", startStr),
+  ]);
 
-  if (recError) throw recError;
   if (offError) throw offError;
 
   const months: string[] = [];
@@ -256,25 +250,26 @@ export async function fetchMonthlyStats(): Promise<MonthlyStat[]> {
     months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   }
 
-    // 주차별 출석 인원 집계
-  const weekAttendance: Record<string, Record<string, number>> = {};
-  (records ?? []).forEach((r) => {
-    const monthKey = r.week_date.slice(0, 7);
-    if (!weekAttendance[monthKey]) weekAttendance[monthKey] = {};
-    weekAttendance[monthKey][r.week_date] =
-      (weekAttendance[monthKey][r.week_date] ?? 0) + 1;
+  // 주별 출석 인원, 월별 주차 목록
+  const presentByWeek: Record<string, number> = {};
+  const weeksByMonth: Record<string, Set<string>> = {};
+  records.forEach((r) => {
+    const month = r.week_date.slice(0, 7);
+    if (!weeksByMonth[month]) weeksByMonth[month] = new Set();
+    weeksByMonth[month].add(r.week_date);
+    if (r.status === "present") {
+      presentByWeek[r.week_date] = (presentByWeek[r.week_date] ?? 0) + 1;
+    }
   });
 
-  // 월별 주간 평균 계산
+  // 월별 주간 평균 출석
   const attendanceByMonth: Record<string, number> = {};
-  Object.entries(weekAttendance).forEach(([month, weeks]) => {
-    const weekCounts = Object.values(weeks);
-    const avg = weekCounts.length > 0
-      ? Math.round(weekCounts.reduce((s, n) => s + n, 0) / weekCounts.length)
-      : 0;
-    attendanceByMonth[month] = avg;
+  Object.entries(weeksByMonth).forEach(([month, weeks]) => {
+    const total = Array.from(weeks).reduce((sum, w) => sum + (presentByWeek[w] ?? 0), 0);
+    attendanceByMonth[month] = weeks.size > 0 ? Math.round(total / weeks.size) : 0;
   });
 
+  // 월별 헌금 합계
   const offeringByMonth: Record<string, number> = {};
   (offerings ?? []).forEach((o) => {
     const key = o.week_date.slice(0, 7);
