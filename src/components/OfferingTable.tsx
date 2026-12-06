@@ -7,7 +7,7 @@ import {
   Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
 import { saveOffering } from "@/app/actions";
-import { formatCurrency } from "@/lib/dates";
+import { formatCurrency } from "@/lib/dates";ƒ
 
 function AttendanceStatSection({
   yearlyStats,
@@ -17,9 +17,14 @@ function AttendanceStatSection({
   currentYear: number;
 }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [openStudents, setOpenStudents] = useState<Record<string, boolean>>({});
 
   function toggleGroup(groupId: string) {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  }
+
+  function toggleStudent(studentId: string) {
+    setOpenStudents((prev) => ({ ...prev, [studentId]: !prev[studentId] }));
   }
 
   function getColor(pct: number) {
@@ -34,13 +39,22 @@ function AttendanceStatSection({
     return "bg-red-400";
   }
 
+  function formatShort(date: string) {
+    return new Date(date + "T12:00:00").toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  }
+
   return (
     <div className="rounded-xl bg-white shadow-sm ring-1 ring-stone-200/60">
       <div className="border-b border-stone-100 px-4 py-3">
         <p className="text-sm font-semibold text-stone-700">
           {currentYear} Attendance Stats
         </p>
-        <p className="text-xs text-stone-400">출석률 높은 순 · 그룹 클릭으로 펼치기</p>
+        <p className="text-xs text-stone-400">
+          출석률 높은 순 · 그룹/이름을 눌러 펼치기
+        </p>
       </div>
 
       <div className="divide-y divide-stone-100">
@@ -59,7 +73,7 @@ function AttendanceStatSection({
               <button
                 type="button"
                 onClick={() => toggleGroup(group.groupId)}
-                className="flex w-full items-center justify-between px-4 py-3 hover:bg-stone-50 transition-colors"
+                className="flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-stone-50"
               >
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-semibold text-stone-700">
@@ -75,7 +89,10 @@ function AttendanceStatSection({
                   </span>
                   <svg
                     className={`h-4 w-4 text-stone-400 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                    fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={2}
+                    stroke="currentColor"
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
                   </svg>
@@ -87,31 +104,86 @@ function AttendanceStatSection({
                   {group.students.length === 0 ? (
                     <p className="text-xs text-stone-400">학생 없음</p>
                   ) : (
-                    <ul className="space-y-2">
-                      {group.students.map((student, index) => (
-                        <li key={student.studentId} className="flex items-center gap-3">
-                          <span className="w-5 text-center text-xs font-medium text-stone-400">
-                            {index + 1}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="mb-1 flex items-center justify-between">
-                              <span className="text-sm font-medium text-stone-700">
-                                {student.name}
+                    <ul className="space-y-3">
+                      {group.students.map((student, index) => {
+                        const isStudentOpen = openStudents[student.studentId] ?? false;
+                        const absentCount = student.history.filter((h) => h.status === "absent").length;
+                        const noRecordCount = student.history.filter((h) => h.status === null).length;
+
+                        return (
+                          <li key={student.studentId}>
+                            <button
+                              type="button"
+                              onClick={() => toggleStudent(student.studentId)}
+                              className="flex w-full items-center gap-3 text-left"
+                            >
+                              <span className="w-5 text-center text-xs font-medium text-stone-400">
+                                {index + 1}
                               </span>
-                              <span className={`text-xs font-bold ${getColor(student.percentage)}`}>
-                                {student.presentCount}/{student.totalWeeks}
-                                <span className="ml-1">({student.percentage}%)</span>
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full rounded-full bg-stone-100">
-                              <div
-                                className={`h-1.5 rounded-full ${getBar(student.percentage)} transition-all`}
-                                style={{ width: `${student.percentage}%` }}
-                              />
-                            </div>
-                          </div>
-                        </li>
-                      ))}
+                              <div className="min-w-0 flex-1">
+                                <div className="mb-1 flex items-center justify-between">
+                                  <span className="text-sm font-medium text-stone-700">
+                                    {student.name}
+                                  </span>
+                                  <span className={`text-xs font-bold ${getColor(student.percentage)}`}>
+                                    {student.presentCount}/{student.totalWeeks}
+                                    <span className="ml-1">({student.percentage}%)</span>
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-stone-100">
+                                  <div
+                                    className={`h-1.5 rounded-full ${getBar(student.percentage)} transition-all`}
+                                    style={{ width: `${student.percentage}%` }}
+                                  />
+                                </div>
+                              </div>
+                              <svg
+                                className={`h-3.5 w-3.5 shrink-0 text-stone-300 transition-transform ${isStudentOpen ? "rotate-180" : ""}`}
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                strokeWidth={2}
+                                stroke="currentColor"
+                              >
+                                <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
+                              </svg>
+                            </button>
+
+                            {isStudentOpen && (
+                              <div className="ml-8 mt-2 rounded-lg bg-stone-50 p-2.5">
+                                {student.history.length === 0 ? (
+                                  <p className="text-xs text-stone-400">
+                                    No attendance records yet.
+                                  </p>
+                                ) : (
+                                  <>
+                                    <p className="mb-2 text-[11px] text-stone-500">
+                                      Present {student.presentCount} · Absent {absentCount}
+                                      {noRecordCount > 0 && ` · No record ${noRecordCount}`}
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {student.history.map((h) => (
+                                        <span
+                                          key={h.date}
+                                          className={`rounded-md px-2 py-1 text-[11px] font-medium ${
+                                            h.status === "present"
+                                              ? "bg-emerald-100 text-emerald-700"
+                                              : h.status === "absent"
+                                                ? "bg-red-100 text-red-600"
+                                                : "bg-white text-stone-400 ring-1 ring-stone-200"
+                                          }`}
+                                        >
+                                          {formatShort(h.date)}{" "}
+                                          {h.status === "present" ? "✓" : h.status === "absent" ? "✗" : "–"}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
