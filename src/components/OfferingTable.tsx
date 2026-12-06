@@ -7,7 +7,7 @@ import {
   Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
 import { saveOffering } from "@/app/actions";
-import { formatCurrency } from "@/lib/dates";ƒ
+import { formatCurrency } from "@/lib/dates";
 
 function AttendanceStatSection({
   yearlyStats,
