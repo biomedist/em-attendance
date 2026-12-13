@@ -88,10 +88,14 @@ function toNotice(row: DbNotice): Notice {
   };
 }
 
-export async function fetchGroups(): Promise<Group[]> {
+async function fetchGroupsOnce(): Promise<Group[]> {
   if (!isSupabaseConfigured()) return [];
   const supabase = getSupabase();
 
+export async function fetchGroups(): Promise<Group[]> {
+  return withRetry(fetchGroupsOnce);
+}
+  
   const [{ data: groups, error: groupsError }, { data: students, error: studentsError }] =
     await Promise.all([
       supabase.from("groups").select("*").order("sort_order"),
