@@ -24,7 +24,12 @@ export default async function HomePage() {
         fetchAttendanceCompletedGroups(weekDate),
       ]);
     } catch (e) {
-      error = e instanceof Error ? e.message : "Failed to load groups";
+      error =
+        e instanceof Error
+          ? e.message
+          : typeof e === "object" && e !== null && "message" in e
+            ? String((e as { message: unknown }).message)
+            : "Failed to load groups";
     }
   }
 
@@ -48,8 +53,7 @@ export default async function HomePage() {
 
       {error && (
         <div className="mx-4 mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          {error}. Run <code className="rounded bg-red-100 px-1">supabase/schema.sql</code> in
-          the SQL Editor if you haven&apos;t yet.
+          Couldn&apos;t load the data right now ({error}). Please refresh the page in a moment.
         </div>
       )}
 
