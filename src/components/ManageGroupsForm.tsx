@@ -29,7 +29,17 @@ function handleUpgradeGrades() {
   startTransition(async () => {
     const result = await upgradeAllGrades();
     if (result.ok) {
-      setUpgradeResult(`✓ ${result.updatedCount} students' grades upgraded successfully.`);
+      const skipped = result.skipped ?? [];
+      let msg =
+        (result.updatedCount ?? 0) > 0
+          ? `✓ ${result.updatedCount} students' grades upgraded.`
+          : "Nothing was upgraded.";
+      if (skipped.length > 0) {
+        msg +=
+          `\n${skipped.length} skipped (not changed): ` +
+          skipped.map((s) => `${s.name} (${s.grade})`).join(", ");
+      }
+      setUpgradeResult(msg);
     } else {
       setUpgradeResult(`Error: ${result.error}`);
     }
@@ -115,7 +125,7 @@ function handleUpgradeGrades() {
           Use at the start of each new school year.
         </p>
         {upgradeResult && (
-          <p className={`mt-2 text-xs font-medium ${upgradeResult.startsWith("✓") ? "text-emerald-700" : "text-red-600"}`}>
+          <p className={`mt-2 whitespace-pre-line text-xs font-medium ${upgradeResult.startsWith("✓") ? "text-emerald-700" : "text-red-600"}`}>
             {upgradeResult}
           </p>
         )}
