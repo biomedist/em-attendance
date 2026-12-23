@@ -3,6 +3,7 @@
 import React, { useState, useTransition } from "react";
 import { saveAttendance, addStudent, removeStudent, updateStudent, reorderStudents, moveStudent } from "@/app/actions";
 import type { AttendanceStatus, Student } from "@/lib/types";
+import { GRADE_OPTIONS, gradeLabel, normalizeGrade } from "@/lib/grades";
 
 function formatPhone(value: string): string {
   const digits = value.replace(/\D/g, "").slice(0, 11);
@@ -38,7 +39,7 @@ function StudentEditForm({
   startTransition: (fn: () => Promise<void>) => void;
 }) {
   const [name, setName] = useState(student.name);
-  const [grade, setGrade] = useState(student.grade ?? "");
+  const [grade, setGrade] = useState(normalizeGrade(student.grade) ?? student.grade ?? "");
   const [dob, setDob] = useState(student.dob ?? "");
   const [contact, setContact] = useState(student.contactInfo ?? "");
   const [targetGroup, setTargetGroup] = useState(groupId);
@@ -74,13 +75,21 @@ function StudentEditForm({
         placeholder="Name"
         className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"
       />
-      <input
-        type="text"
+      <select
         value={grade}
         onChange={(e) => setGrade(e.target.value)}
-        placeholder="Grade (optional)"
-        className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"
-      />
+        className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm focus:border-amber-400 focus:outline-none"
+      >
+        <option value="">Grade (optional)</option>
+        {grade && !GRADE_OPTIONS.some((o) => o.value === grade) && (
+          <option value={grade}>{grade}</option>
+        )}
+        {GRADE_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
       <input
         type="date"
         value={dob}
@@ -386,7 +395,7 @@ export function AttendanceSheet({
                   <p className="font-medium text-stone-800">{student.name}</p>
                   {(student.grade || student.dob) && (
                     <p className="text-xs font-semibold text-stone-600">
-                      {student.grade && `Grade ${student.grade}`}
+                      {student.grade && gradeLabel(student.grade)}
                       {student.grade && student.dob && " · "}
                       {student.dob}
                     </p>
@@ -453,13 +462,18 @@ export function AttendanceSheet({
               placeholder="Name"
               className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-100"
             />
-            <input
-              type="text"
+            <select
               value={newGrade}
               onChange={(e) => setNewGrade(e.target.value)}
-              placeholder="Grade (optional)"
-              className="w-full rounded-lg border border-stone-200 px-3 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-100"
-            />
+              className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-100"
+            >
+              <option value="">Grade (optional)</option>
+              {GRADE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
             <input
               type="date"
               value={newDob}
