@@ -92,10 +92,6 @@ async function fetchGroupsOnce(): Promise<Group[]> {
   if (!isSupabaseConfigured()) return [];
   const supabase = getSupabase();
 
-export async function fetchGroups(): Promise<Group[]> {
-  return withRetry(fetchGroupsOnce);
-}
-  
   const [{ data: groups, error: groupsError }, { data: students, error: studentsError }] =
     await Promise.all([
       supabase.from("groups").select("*").order("sort_order"),
@@ -110,12 +106,15 @@ export async function fetchGroups(): Promise<Group[]> {
     return acc;
   }, {});
 
-  // TEACHER 그룹의 인원 수
   const teacherCount = counts["TEACHER"] ?? 0;
 
   return (groups as DbGroup[]).map((g) =>
     toGroup(g, counts[g.id] ?? 0, g.id === "TEACHER" ? teacherCount : 0)
   );
+}
+
+export async function fetchGroups(): Promise<Group[]> {
+  return withRetry(fetchGroupsOnce);
 }
 
 export async function fetchGroupById(groupId: string): Promise<Group | null> {
