@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { nextGradeValue } from "@/lib/grades";
 import type { AttendanceStatus } from "@/lib/types";
 
 export async function saveAttendance(
@@ -324,7 +325,7 @@ export async function upgradeAllGrades(): Promise<{
   (students ?? []).forEach((s) => {
     const original = (s.grade ?? "").trim();
     if (!original) return;
-    const upgraded = nextGrade(original);
+    const upgraded = nextGradeValue(original);
     if (upgraded) {
       toUpdate.push({ id: s.id, grade: upgraded });
     } else {
