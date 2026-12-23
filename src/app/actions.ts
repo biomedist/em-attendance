@@ -273,47 +273,77 @@ export async function reorderStudents(
   return { ok: true };
 }
 
-export async function upgradeAllGrades(): Promise<{ ok: boolean; error?: string; updatedCount?: number }> {
+function ordinalSuffix(n: number): string {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return s[(v - 20) % 10] || s[v] || s[0];
+}
+
+function nextGrade(raw: string): string | null {
+  const text = raw.trim();
+  if (!text) return null;
+
+  const lower = text.toLowerCase();
+  if (["k", "kindergarten", "kinder", "킨더", "유치부", "유치원"].includes(lower)) {
+    return "1st";
+  }
+
+  const match = text.match(/(\d{1,2})/);
+  if (!match) return null;
+
+  const current = Number(match[1]);
+  if (current >= 12) return null; // 졸업 학년은 자동 변경 안 함
+
+  const next = current + 1;
+  return text.replace(/(\d{1,2})(st|nd|rd|th)?/i, (_m, _d, suffix) =>
+    suffix ? `${next}${ordinalSuffix(next)}` : `${next}`
+  );
+}
+
+export async function upgradeAllGrades(): Promise<{
+  ok: boolean;
+  error?: string;
+  updatedCount?: number;
+  skipped?: { name: string; grade: string }[];
+}> {
   if (!isSupabaseConfigured()) return { ok: false, error: "Supabase is not configured" };
   const supabase = getSupabase();
 
-  const gradeMap: Record<string, string> = {
-    "K": "1st",
-    "1st": "2nd",
-    "2nd": "3rd",
-    "3rd": "4th",
-    "4th": "5th",
-    "5th": "6th",
-    "6th": "7th",
-    "7th": "8th",
-    "8th": "9th",
-    "9th": "10th",
-    "10th": "11th",
-    "11th": "12th",
-  };
-
   const { data: students, error: fetchError } = await supabase
     .from("students")
-    .select("id, grade")
+    .select("id, name, grade")
     .eq("active", true)
+    .neq("group_id", "TEACHER")
     .not("grade", "is", null);
 
   if (fetchError) return { ok: false, error: fetchError.message };
 
-  const toUpdate = (students ?? []).filter((s) => s.grade && gradeMap[s.grade]);
+  const toUpdate: { id: string; grade: string }[] = [];
+  const skipped: { name: string; grade: string }[] = [];
 
-  if (toUpdate.length === 0) return { ok: true, updatedCount: 0 };
+  (students ?? []).forEach((s) => {
+    const original = (s.grade ?? "").trim();
+    if (!original) return;
+    const upgraded = nextGrade(original);
+    if (upgraded) {
+      toUpdate.push({ id: s.id, grade: upgraded });
+    } else {
+      skipped.push({ name: s.name, grade: original });
+    }
+  });
 
-  const results = await Promise.all(
-    toUpdate.map((s) =>
-      supabase.from("students").update({ grade: gradeMap[s.grade!] }).eq("id", s.id)
-    )
-  );
-
-  const failed = results.find((r) => r.error);
-  if (failed?.error) return { ok: false, error: failed.error.message };
+  if (toUpdate.length > 0) {
+    const results = await Promise.all(
+      toUpdate.map((u) =>
+        supabase.from("students").update({ grade: u.grade }).eq("id", u.id)
+      )
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) return { ok: false, error: failed.error.message };
+  }
 
   revalidatePath("/groups/manage");
+  revalidatePath("/groups/[groupId]", "page");
   revalidatePath("/");
-  return { ok: true, updatedCount: toUpdate.length };
+  return { ok: true, updatedCount: toUpdate.length, skipped };
 }
