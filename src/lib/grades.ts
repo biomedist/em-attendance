@@ -9,9 +9,10 @@ export const GRADE_OPTIONS: { value: string; label: string }[] = [
   { value: "7th", label: "Grade 7" },
   { value: "8th", label: "Grade 8" },
   { value: "9th", label: "Grade 9" },
+  { value: "10+", label: "Grade 10+" },
 ];
 
-/** 어떤 형태로 입력된 학년이든 목록의 값(K, 1st ... 9th)으로 바꿔요. 못 알아보면 null */
+/** 어떤 형태로 입력된 학년이든 목록의 값(K, 1st ... 9th, 10+)으로 바꿔요. 못 알아보면 null */
 export function normalizeGrade(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const text = raw.trim();
@@ -29,7 +30,8 @@ export function normalizeGrade(raw: string | null | undefined): string | null {
   const match = text.match(/(\d{1,2})/);
   if (!match) return null;
   const n = Number(match[1]);
-  if (n < 1 || n > 9) return null;
+  if (n < 1) return null;
+  if (n >= 10) return "10+";
   return GRADE_OPTIONS[n].value;
 }
 
@@ -41,7 +43,7 @@ export function gradeLabel(raw: string | null | undefined): string {
   return option ? option.label : raw;
 }
 
-/** 한 학년 위의 값. Grade 9는 위 학년이 목록에 없어서 null */
+/** 한 학년 위의 값. 마지막 단계(Grade 10+)는 위 학년이 없어서 null */
 export function nextGradeValue(raw: string | null | undefined): string | null {
   const value = normalizeGrade(raw);
   if (!value) return null;
